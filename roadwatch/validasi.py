@@ -1,48 +1,75 @@
-#modularitas modul validasi (memastikan seluruh input pengguna memenuhi aturan format sebelum diproses atau disimpan)
+#modul validasi input (memeriksa kelayakan teks, tingkat kerusakan, ekstensi foto, tanggal, dan panjang password)
+#library datetime & set ekstensi (mengimpor datetime untuk validasi format tanggal serta daftar ekstensi foto yang diizinkan)
+from datetime import datetime
 
-#error handling raise validasi teks (memeriksa teks tidak kosong dan bebas karakter pemisah '|' agar struktur file tidak rusak)
-def validasi_teks(nilai, nama_kolom="input"):
+ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png"}
+
+
+#validasi separator (mengecek keberadaan karakter '|' pada teks agar format penyimpanan delimiter file tidak rusak)
+def mengandung_pemisah(teks):
+    return "|" in str(teks or "")
+
+
+#validasi ekstensi unggahan (memeriksa apakah ekstensi file gambar termasuk dalam daftar ALLOWED_EXTENSIONS)
+def ekstensi_valid(nama_file):
+    if "." not in str(nama_file or ""):
+        return False
+    eks = str(nama_file).rsplit(".", 1)[1].lower()
+    return eks in ALLOWED_EXTENSIONS
+
+
+#validasi teks umum (memastikan nilai bertipe string tidak kosong dan bebas dari karakter pemisah '|')
+def validasi_teks(nilai, nama_kolom="Input"):
     if not isinstance(nilai, str) or nilai.strip() == "":
         raise ValueError(f"{nama_kolom} tidak boleh kosong.")
-    if "|" in nilai:
+    if mengandung_pemisah(nilai):
         raise ValueError(f"{nama_kolom} tidak boleh mengandung karakter '|'.")
     return nilai.strip()
 
 
-#validasi kategori (memastikan tingkat kerusakan hanya bernilai ringan, sedang, atau berat lalu menormalisasi huruf kapital)
+#normalisasi input kategori (menyeragamkan teks tingkat kerusakan menjadi 'Berat', 'Sedang', atau 'Ringan')
+def normalisasi_tingkat(tingkat):
+    t = str(tingkat or "").strip().lower()
+    if t == "berat":
+        return "Berat"
+    if t == "sedang":
+        return "Sedang"
+    if t == "ringan":
+        return "Ringan"
+    return ""
+
+
+#validasi tingkat kerusakan (memastikan kategori kerusakan bernilai Ringan, Sedang, atau Berat)
 def validasi_tingkat(tingkat):
-    tingkat = validasi_teks(tingkat, "Tingkat kerusakan").lower()
-    if tingkat not in ("ringan", "sedang", "berat"):
+    hasil = normalisasi_tingkat(tingkat)
+    if not hasil:
         raise ValueError("Tingkat kerusakan harus ringan, sedang, atau berat.")
-    return tingkat.capitalize()
+    return hasil
 
 
-#validasi ekstensi file (memeriksa nama file foto berakhiran .jpg, .jpeg, atau .png dan melempar ValueError jika tidak sesuai)
-def validasi_foto(foto):
-    foto = validasi_teks(foto, "Nama file foto")
-    if not foto.lower().endswith((".jpg", ".jpeg", ".png")):
+#validasi file foto (memastikan nama file foto tidak kosong, aman dari delimiter '|', dan berekstensi .jpg/.jpeg/.png)
+def validasi_foto(nama_file):
+    nama_bersih = validasi_teks(nama_file, "Nama file foto")
+    if not ekstensi_valid(nama_bersih):
         raise ValueError("Format foto harus .jpg, .jpeg, atau .png.")
-    return foto
+    return nama_bersih
 
 
-#error handling try/except & raise tanggal (memverifikasi format tanggal dd-MM-yyyy menggunakan datetime.strptime)
+#validasi format tanggal (memastikan teks tanggal sesuai pola dd-MM-yyyy menggunakan datetime.strptime)
 def validasi_tanggal(teks, format_tanggal="%d-%m-%Y"):
-    teks = validasi_teks(teks, "Tanggal")
-    #library - datetime (mengimpor kelas datetime untuk mengurai dan memvalidasi format string tanggal)
-    from datetime import datetime
+    teks_bersih = validasi_teks(teks, "Tanggal")
     try:
-        datetime.strptime(teks, format_tanggal)
+        datetime.strptime(teks_bersih, format_tanggal)
     except ValueError:
-        raise ValueError(
-            "Format tanggal harus "
-            + format_tanggal.replace("%d", "dd").replace("%m", "MM").replace("%Y", "yyyy")
-            + "."
-        )
-    return teks
+        pola = format_tanggal.replace("%d", "dd").replace("%m", "MM").replace("%Y", "yyyy")
+        raise ValueError(f"Format tanggal harus {pola}.")
+    return teks_bersih
 
 
-#validasi keamanan akun (memastikan password bertipe string dengan panjang minimal 6 karakter)
-def validasi_password(password):
-    if not isinstance(password, str) or len(password) < 6:
-        raise ValueError("Password minimal 6 karakter.")
+#validasi password akun (memastikan password bertipe string minimal 6 karakter dan bebas karakter '|')
+def validasi_password(password, minimal=6):
+    if not isinstance(password, str) or len(password) < minimal:
+        raise ValueError(f"Password minimal {minimal} karakter.")
+    if mengandung_pemisah(password):
+        raise ValueError("Password tidak boleh mengandung karakter '|'.")
     return password

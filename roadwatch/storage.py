@@ -1,143 +1,146 @@
-#modularitas - modul storage (mengelola penyimpanan permanen tabular data ke file teks menggunakan separator pipe '|')
-#library - os & datetime (mengimpor modul manajemen folder sistem dan pencatatan waktu aktivitas log)
+#modul penyimpanan file teks (mengelola operasi baca, tulis, seed data awal, dan log aktivitas berpemisah '|')
+#library os & datetime (mengimpor modul manajemen path direktori/file serta stempel waktu untuk pencatatan log)
 import os
 from datetime import datetime
 
-#konfigurasi file & skema kolom (mendefinisikan path berkas penyimpanan, baris header, dan urutan nama kolom data)
-FILE_LAPORAN = "data/laporan.txt"
-FILE_TINDAK_LANJUT = "data/tindak_lanjut.txt"
-FILE_LOG = "data/aktivitas.log"
+#konfigurasi path direktori & berkas (menentukan lokasi folder data, unggahan foto, serta berkas laporan, pengguna, dan tindak lanjut)
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
 
-HEADER_LAPORAN = "kode|jalan|kecamatan|tingkat|status|jumlah_pelapor|tanggal\n"
-HEADER_TINDAK_LANJUT = (
-    "kode_laporan|catatan|penanggung_jawab|tanggal_rencana|tanggal_selesai|foto_sesudah\n"
-)
-
-KOLOM_LAPORAN = ("kode", "jalan", "kecamatan", "tingkat", "status", "jumlah_pelapor", "tanggal")
-KOLOM_TINDAK_LANJUT = (
-    "kode_laporan", "catatan", "penanggung_jawab", "tanggal_rencana",
-    "tanggal_selesai", "foto_sesudah",
-)
+FILE_LAPORAN = os.path.join(DATA_DIR, "laporan.txt")
+FILE_PENGGUNA = os.path.join(DATA_DIR, "pengguna.txt")
+FILE_TINDAK_LANJUT = os.path.join(DATA_DIR, "tindak_lanjut.txt")
+FILE_LOG = os.path.join(DATA_DIR, "aktivitas.log")
 
 
-#manajemen direktori (membuat folder 'data' secara otomatis jika belum tersedia agar operasi file tidak gagal)
-def pastikan_folder():
-    os.makedirs("data", exist_ok=True)
+#file handling - inisialisasi direktori & seed data (membuat folder data/uploads dan mengisi data awal jika file teks belum tersedia)
+def pastikan_direktori_dan_file():
+    os.makedirs(os.path.dirname(FILE_PENGGUNA) or DATA_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(FILE_LAPORAN) or DATA_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(FILE_TINDAK_LANJUT) or DATA_DIR, exist_ok=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+    if not os.path.exists(FILE_PENGGUNA):
+        with open(FILE_PENGGUNA, "w", encoding="utf-8") as f:
+            f.write("A001|Administrator|admin|admin123|admin|Admin PUPR\n")
+            f.write("P001|Wira Karwana|wira|wira123|petugas|Petugas PUPR\n")
+
+    if not os.path.exists(FILE_LAPORAN):
+        with open(FILE_LAPORAN, "w", encoding="utf-8") as f:
+            f.write("RW-0001|Jl. ZA Pagar Alam|Kedaton|Berat|1|31|Baru|25-11-2026|contoh_1.jpg\n")
+            f.write("RW-0002|Jl. Teuku Umar|Kedaton|Sedang|3|23|Terverifikasi|24-11-2026|contoh_2.jpg\n")
+            f.write("RW-0003|Jl. Ryacudu|Sukarame|Berat|2|32|Dalam Penanganan|23-11-2026|contoh_3.jpg\n")
+
+    if not os.path.exists(FILE_TINDAK_LANJUT):
+        with open(FILE_TINDAK_LANJUT, "w", encoding="utf-8") as f:
+            f.write("RW-0003|Tim Bina Marga Wilayah II|Penambalan aspal hotmix dan perataan bahu jalan|26-11-2026|-|-\n")
 
 
-#serialisasi baca (mengonversi satu baris teks berpemisah '|' menjadi dictionary sesuai urutan kolom)
-def _baris_ke_dict(baris, kolom):
-    bagian = baris.strip().split("|")
-    if len(bagian) != len(kolom):
-        return None
-    return dict(zip(kolom, bagian))
-
-
-#serialisasi tulis (menggabungkan nilai dictionary menjadi satu baris teks berpemisah '|' berakhiran newline)
-def _dict_ke_baris(data, kolom):
-    return "|".join(str(data[k]) for k in kolom) + "\n"
-
-
-#file handling - mode 'x' & try/except (membuat file laporan baru secara eksklusif dan mengabaikan jika file sudah ada)
-def buat_file_laporan():
-    pastikan_folder()
-    try:
-        with open(FILE_LAPORAN, "x") as f:
-            f.write(HEADER_LAPORAN)
-        return True
-    except FileExistsError:
-        return False
-
-
-#file handling - mode 'x' & try/except (membuat file tindak lanjut baru beserta headernya jika belum pernah dibuat)
-def buat_file_tindak_lanjut():
-    pastikan_folder()
-    try:
-        with open(FILE_TINDAK_LANJUT, "x") as f:
-            f.write(HEADER_TINDAK_LANJUT)
-        return True
-    except FileExistsError:
-        return False
-
-
-#file handling - mode 'r' & FileNotFoundError (membaca seluruh data laporan dari file dengan with open dan membuat file jika hilang)
-def baca_semua_laporan():
-    pastikan_folder()
+#file handling - baca pengguna (memuat seluruh akun admin dan petugas dari pengguna.txt menggunakan with open mode 'r')
+def baca_pengguna():
+    pastikan_direktori_dan_file()
     daftar = []
-    try:
-        with open(FILE_LAPORAN, "r") as f:
-            for baris in f:
-                data = _baris_ke_dict(baris, KOLOM_LAPORAN)
-                if data is None or data["kode"] == "kode":
-                    continue
-                data["jumlah_pelapor"] = int(data["jumlah_pelapor"])
-                daftar.append(data)
-    except FileNotFoundError:
-        buat_file_laporan()
+    with open(FILE_PENGGUNA, "r", encoding="utf-8") as f:
+        for baris in f:
+            baris = baris.strip()
+            if not baris:
+                continue
+            bagian = baris.split("|")
+            if len(bagian) >= 6:
+                daftar.append({
+                    "id": bagian[0],
+                    "nama": bagian[1],
+                    "username": bagian[2],
+                    "password": bagian[3],
+                    "peran": bagian[4],
+                    "jabatan": bagian[5],
+                })
     return daftar
 
 
-#file handling - mode 'r' & FileNotFoundError (memuat seluruh riwayat tindak lanjut dari file dan menangani file hilang secara aman)
-def baca_semua_tindak_lanjut():
-    pastikan_folder()
+#file handling - simpan pengguna (menulis ulang daftar akun pengguna terbaru ke pengguna.txt menggunakan mode 'w')
+def simpan_pengguna(daftar):
+    pastikan_direktori_dan_file()
+    with open(FILE_PENGGUNA, "w", encoding="utf-8") as f:
+        for u in daftar:
+            f.write(
+                f"{u['id']}|{u['nama']}|{u['username']}|{u['password']}|{u['peran']}|{u['jabatan']}\n"
+            )
+
+
+#file handling - baca laporan (mengurai tiap baris laporan.txt menjadi list of dict berstruktur 9 kolom)
+def baca_laporan():
+    pastikan_direktori_dan_file()
     daftar = []
-    try:
-        with open(FILE_TINDAK_LANJUT, "r") as f:
-            for baris in f:
-                data = _baris_ke_dict(baris, KOLOM_TINDAK_LANJUT)
-                if data is None or data["kode_laporan"] == "kode_laporan":
-                    continue
-                daftar.append(data)
-    except FileNotFoundError:
-        buat_file_tindak_lanjut()
+    with open(FILE_LAPORAN, "r", encoding="utf-8") as f:
+        for baris in f:
+            baris = baris.strip()
+            if not baris:
+                continue
+            bagian = baris.split("|")
+            if len(bagian) >= 9 and bagian[0].lower() != "kode":
+                daftar.append({
+                    "kode": bagian[0],
+                    "jalan": bagian[1],
+                    "kecamatan": bagian[2],
+                    "tingkat": bagian[3],
+                    "jumlah_pelapor": int(bagian[4]),
+                    "skor": int(bagian[5]),
+                    "status": bagian[6],
+                    "tanggal": bagian[7],
+                    "foto": bagian[8],
+                })
     return daftar
 
 
-#file handling - mode 'w' (menulis ulang seluruh daftar laporan terbaru ke file secara permanen menggunakan with open)
-def simpan_semua_laporan(daftar):
-    pastikan_folder()
-    with open(FILE_LAPORAN, "w") as f:
-        f.write(HEADER_LAPORAN)
-        for laporan in daftar:
-            f.write(_dict_ke_baris(laporan, KOLOM_LAPORAN))
+#file handling - simpan laporan (menyimpan seluruh data laporan secara permanen ke laporan.txt berpemisah '|')
+def simpan_laporan(daftar):
+    pastikan_direktori_dan_file()
+    with open(FILE_LAPORAN, "w", encoding="utf-8") as f:
+        for l in daftar:
+            f.write(
+                f"{l['kode']}|{l['jalan']}|{l['kecamatan']}|{l['tingkat']}|"
+                f"{l['jumlah_pelapor']}|{l['skor']}|{l['status']}|{l['tanggal']}|{l['foto']}\n"
+            )
 
 
-#file handling - mode 'a' (menambahkan satu baris laporan baru di bagian akhir file tanpa menimpa data sebelumnya)
-def tambah_baris_laporan(laporan):
-    pastikan_folder()
-    with open(FILE_LAPORAN, "a") as f:
-        f.write(_dict_ke_baris(laporan, KOLOM_LAPORAN))
+#file handling - baca tindak lanjut (memuat riwayat penanganan lapangan dari file tindak_lanjut.txt)
+def baca_tindak_lanjut():
+    pastikan_direktori_dan_file()
+    daftar = []
+    with open(FILE_TINDAK_LANJUT, "r", encoding="utf-8") as f:
+        for baris in f:
+            baris = baris.strip()
+            if not baris:
+                continue
+            bagian = baris.split("|")
+            if len(bagian) >= 6 and bagian[0].lower() not in ("kode", "kode_laporan"):
+                daftar.append({
+                    "kode": bagian[0],
+                    "penanggung_jawab": bagian[1],
+                    "catatan": bagian[2],
+                    "tanggal_rencana": bagian[3],
+                    "tanggal_selesai": bagian[4],
+                    "foto_sesudah": bagian[5],
+                })
+    return daftar
 
 
-#file handling - mode 'a' (menyisipkan catatan tindak lanjut baru ke akhir file tindak_lanjut.txt)
-def tambah_baris_tindak_lanjut(tindak_lanjut):
-    pastikan_folder()
-    with open(FILE_TINDAK_LANJUT, "a") as f:
-        f.write(_dict_ke_baris(tindak_lanjut, KOLOM_TINDAK_LANJUT))
+#file handling - simpan tindak lanjut (menulis ulang seluruh catatan tindak lanjut ke file tindak_lanjut.txt)
+def simpan_tindak_lanjut(daftar):
+    pastikan_direktori_dan_file()
+    with open(FILE_TINDAK_LANJUT, "w", encoding="utf-8") as f:
+        for r in daftar:
+            f.write(
+                f"{r['kode']}|{r['penanggung_jawab']}|{r['catatan']}|"
+                f"{r['tanggal_rencana']}|{r['tanggal_selesai']}|{r['foto_sesudah']}\n"
+            )
 
 
-#file handling - pembaruan record (mencari catatan tindak lanjut ke-n milik laporan tertentu lalu menulis ulang seluruh isi file)
-def perbarui_baris_tindak_lanjut(kode_laporan, indeks_ke, data_baru):
-    pastikan_folder()
-    semua = baca_semua_tindak_lanjut()
-    cocok = [t for t in semua if t["kode_laporan"] == kode_laporan]
-    if indeks_ke < 0 or indeks_ke >= len(cocok):
-        return False
-    target = cocok[indeks_ke]
-    for i in range(len(semua)):
-        if semua[i] is target:
-            semua[i] = data_baru
-            break
-    with open(FILE_TINDAK_LANJUT, "w") as f:
-        f.write(HEADER_TINDAK_LANJUT)
-        for t in semua:
-            f.write(_dict_ke_baris(t, KOLOM_TINDAK_LANJUT))
-    return True
-
-
-#file handling - mode 'a' log aktivitas (mencatat jejak aktivitas sistem beserta timestamp ke dalam file aktivitas.log)
+#file handling - log aktivitas (mencatat riwayat aksi sistem ke aktivitas.log menggunakan mode append 'a')
 def catat_log(aktivitas):
-    pastikan_folder()
+    os.makedirs(os.path.dirname(FILE_LOG) or DATA_DIR, exist_ok=True)
     waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    with open(FILE_LOG, "a") as f:
+    with open(FILE_LOG, "a", encoding="utf-8") as f:
         f.write(f"[{waktu}] {aktivitas}\n")
